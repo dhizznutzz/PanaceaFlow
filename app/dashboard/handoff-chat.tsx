@@ -14,7 +14,17 @@ const REPLY_WINDOW_MS = 24 * 60 * 60 * 1000;
  * Replies go out from the clinic's WhatsApp number, so the patient stays in the
  * same chat they were having with the bot.
  */
-export function HandoffChat({ phone }: { phone: string }) {
+export function HandoffChat({
+  phone,
+  canReply = true,
+  readOnlyNote,
+}: {
+  phone: string;
+  /** False while the bot still owns the chat: show the history only. */
+  canReply?: boolean;
+  /** Shown in place of the reply box when canReply is false. */
+  readOnlyNote?: React.ReactNode;
+}) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [lastInAt, setLastInAt] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -101,7 +111,9 @@ export function HandoffChat({ phone }: { phone: string }) {
       </div>
 
       <div className="border-t border-[var(--panacea-line)] p-3">
-        {windowClosed ? (
+        {!canReply ? (
+          readOnlyNote
+        ) : windowClosed ? (
           <p className="text-sm text-[var(--panacea-ink-muted)]">
             The patient&apos;s last message was over 24 hours ago, so WhatsApp will not deliver a
             reply. Call them, or wait for them to message again.

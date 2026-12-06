@@ -18,10 +18,22 @@ export interface StaffActionResult {
   /** list_feedback: phone (E.164) → when feedback was last sent (ISO). */
   feedback?: Record<string, string>;
   reminders?: SentReminder[];
+  /** list_conversations: recent chats, newest first. */
+  conversations?: Conversation[];
   /** list_messages: the conversation, oldest first. */
   messages?: ChatMessage[];
   /** list_messages: when the patient last messaged (ISO), or null. */
   last_in_at?: string | null;
+}
+
+export interface Conversation {
+  phone: string;
+  name: string | null;
+  lastAt: string;
+  lastBody: string;
+  lastDirection: string;
+  /** The bot is paused and the patient is waiting for a person. */
+  waiting: boolean;
 }
 
 export interface ChatMessage {
@@ -70,6 +82,7 @@ export async function staffAction(
       handoffs: json.handoffs,
       feedback: json.feedback,
       reminders: json.reminders,
+      conversations: json.conversations,
       messages: json.messages,
       last_in_at: json.last_in_at,
     };
