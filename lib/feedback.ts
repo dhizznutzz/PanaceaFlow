@@ -10,8 +10,8 @@ export const FEEDBACK_MARKER = "How was your visit";
 
 export function feedbackMessage(name: string, clinicName: string, visitDate: string): string {
   return (
-    `Hi ${name}, thank you for visiting ${clinicName} on ${visitDate}. ` +
-    `${FEEDBACK_MARKER}? We would love to hear about your experience — ` +
-    "just reply to this message with a few words. Your feedback helps us improve."
+    `Hi ${name} 👋, thank you for visiting ${clinicName} on ${visitDate} 🏥. ` +
+    `${FEEDBACK_MARKER}? 😊 We would love to hear about your experience. ` +
+    "Your feedback helps us improve 💙🙏"
   );
 }
