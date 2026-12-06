@@ -2,18 +2,23 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Bell, BellRing, ChevronLeft, ChevronRight } from "lucide-react";
+import { Bell, BellRing, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { createBrowserClient } from "@/lib/supabase/client";
 import { staffAction } from "@/lib/staff-api";
 import { formatKLTime, klAddDays, klToday } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Panel } from "@/components/ui/panel";
-import { APPOINTMENT_STATUS } from "@/components/appointment-status";
+import {
+  APPOINTMENT_STATUS,
+  AppointmentStatus,
+  visitTypeLabel,
+} from "@/components/appointment-status";
 
 interface AppointmentRow {
   id: string;
   slot_start: string;
   status: string;
+  visit_type: string | null;
   patient_id: string;
   reminder_24h_at: string | null;
   reminder_1h_at: string | null;
@@ -27,6 +32,7 @@ type CalendarItem =
       at: string;
       day: string;
       status: string;
+      visitType: string | null;
       name: string;
       phone: string | null;
       patientId: string;
@@ -59,6 +65,8 @@ const MONTHS = [
   "December",
 ];
 const MAX_IN_CELL = 3;
+const SELECT_CLASS =
+  "h-8 rounded-md border border-[var(--panacea-line)] bg-white px-2 text-sm text-[var(--panacea-navy)] focus:outline-none focus:ring-2 focus:ring-[var(--panacea-cyan-deep)]";
 
 /** KL calendar date (YYYY-MM-DD) for a stored UTC instant. */
 function klDayOf(iso: string): string {
@@ -87,7 +95,7 @@ function shiftMonth(month: string, delta: number): string {
 export default function CalendarPage() {
   const today = klToday();
   const [month, setMonth] = useState(today.slice(0, 7));
-  const [expandedDay, setExpandedDay] = useState<string | null>(null);
+  const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const [items, setItems] = useState<CalendarItem[]>([]);
   const [showAppointments, setShowAppointments] = useState(true);
   const [showReminders, setShowReminders] = useState(true);
@@ -109,7 +117,7 @@ export default function CalendarPage() {
       supabase
         .from("appointments")
         .select(
-          "id, slot_start, status, patient_id, reminder_24h_at, reminder_1h_at, patients ( name, phone )",
+          "id, slot_start, status, visit_type, patient_id, reminder_24h_at, reminder_1h_at, patients ( name, phone )",
         )
         .gte("slot_start", `${gridStart}T00:00:00+08:00`)
         .lt("slot_start", `${klAddDays(gridEnd, 2)}T00:00:00+08:00`)
@@ -141,6 +149,7 @@ export default function CalendarPage() {
         at: a.slot_start,
         day: klDayOf(a.slot_start),
         status: a.status,
+        visitType: a.visit_type,
         name,
         phone,
         patientId: a.patient_id,
@@ -236,18 +245,44 @@ export default function CalendarPage() {
     return map;
   }, [visible]);
 
+  useEffect(() => {
+    if (!selectedDay) return;
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setSelectedDay(null);
+    }
+    function onPointer(e: PointerEvent) {
+      const target = e.target as Element | null;
+      if (!target?.closest("[data-calendar-day]")) setSelectedDay(null);
+    }
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onPointer);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onPointer);
+    };
+  }, [selectedDay]);
+
   const [year, monthNumber] = month.split("-").map(Number);
+  const thisYear = Number(today.slice(0, 4));
+  // Five years either side of now, widened if the arrows have gone further.
+  const firstYear = Math.min(thisYear - 5, year);
+  const lastYear = Math.max(thisYear + 5, year);
+  const years = Array.from(
+    { length: lastYear - firstYear + 1 },
+    (_, i) => firstYear + i,
+  );
 
   function goTo(newMonth: string) {
     setMonth(newMonth);
-    setExpandedDay(null);
+    setSelectedDay(null);
   }
 
   return (
     <div className="flex flex-col gap-5">
       <p className="text-sm text-[var(--panacea-ink-muted)]">
-        Every appointment and WhatsApp reminder by day. Click an appointment to
-        open the patient&apos;s record.
+        Every appointment and WhatsApp reminder by day. Click a date to see all
+        of that day&apos;s appointments, or an appointment to open the
+        patient&apos;s record.
       </p>
 
       {error ? (
@@ -259,7 +294,39 @@ export default function CalendarPage() {
       <Panel
         title={`${MONTHS[monthNumber - 1]} ${year}`}
         action={
-          <div className="flex items-center gap-1">
+          <div className="flex flex-wrap items-center gap-1">
+            <select
+              aria-label="Month"
+              value={monthNumber}
+              onChange={(e) =>
+                goTo(
+                  `${year}-${String(Number(e.target.value)).padStart(2, "0")}`,
+                )
+              }
+              className={SELECT_CLASS}
+            >
+              {MONTHS.map((name, i) => (
+                <option key={name} value={i + 1}>
+                  {name}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Year"
+              value={year}
+              onChange={(e) =>
+                goTo(
+                  `${e.target.value}-${String(monthNumber).padStart(2, "0")}`,
+                )
+              }
+              className={SELECT_CLASS}
+            >
+              {years.map((y) => (
+                <option key={y} value={y}>
+                  {y}
+                </option>
+              ))}
+            </select>
             <Button
               variant="outline"
               size="sm"
@@ -320,27 +387,37 @@ export default function CalendarPage() {
               </div>
             ))}
 
-            {grid.map((day) => {
+            {grid.map((day, index) => {
               const dayItems = byDay.get(day) ?? [];
               const inMonth = day.startsWith(month);
               const isToday = day === today;
-              const expanded = expandedDay === day;
-              const shown = expanded
-                ? dayItems
-                : dayItems.slice(0, MAX_IN_CELL);
+              const selected = selectedDay === day;
+              const shown = dayItems.slice(0, MAX_IN_CELL);
+              const toggle = () => setSelectedDay(selected ? null : day);
               return (
                 <div
                   key={day}
-                  className={`flex min-h-24 min-w-0 flex-col gap-1 p-1.5 ${
-                    isToday
-                      ? "bg-[var(--panacea-tint)]"
-                      : inMonth
-                        ? "bg-white"
-                        : "bg-zinc-50"
+                  data-calendar-day
+                  onClick={toggle}
+                  className={`relative flex min-h-24 min-w-0 cursor-pointer flex-col gap-1 p-1.5 transition-colors ${
+                    selected
+                      ? "z-10 bg-[var(--panacea-tint)] ring-2 ring-inset ring-[var(--panacea-cyan-deep)]"
+                      : isToday
+                        ? "bg-[var(--panacea-tint)] hover:bg-[var(--panacea-line)]"
+                        : inMonth
+                          ? "bg-white hover:bg-[var(--panacea-tint)]"
+                          : "bg-zinc-50 hover:bg-[var(--panacea-tint)]"
                   }`}
                 >
-                  <span
-                    className={`inline-flex size-6 items-center justify-center rounded-full text-xs ${
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggle();
+                    }}
+                    aria-pressed={selected}
+                    aria-label={`Show appointments for ${longDate(day)}`}
+                    className={`inline-flex size-6 items-center justify-center rounded-full text-xs hover:ring-2 hover:ring-[var(--panacea-cyan-deep)] ${
                       isToday
                         ? "bg-[var(--panacea-cyan-deep)] font-semibold text-white"
                         : inMonth
@@ -349,20 +426,23 @@ export default function CalendarPage() {
                     }`}
                   >
                     {Number(day.slice(8))}
-                  </span>
+                  </button>
                   {shown.map((item) => (
                     <CellChip key={item.id} item={item} />
                   ))}
                   {dayItems.length > MAX_IN_CELL ? (
-                    <button
-                      type="button"
-                      onClick={() => setExpandedDay(expanded ? null : day)}
-                      className="w-fit px-1 text-left text-[11px] font-medium text-[var(--panacea-cyan-deep)] hover:underline"
-                    >
-                      {expanded
-                        ? "Show less"
-                        : `+${dayItems.length - MAX_IN_CELL} more`}
-                    </button>
+                    <span className="w-fit px-1 text-[11px] font-medium text-[var(--panacea-cyan-deep)]">
+                      +{dayItems.length - MAX_IN_CELL} more
+                    </span>
+                  ) : null}
+                  {selected ? (
+                    <ExpandedDay
+                      day={day}
+                      items={dayItems}
+                      row={Math.floor(index / 7)}
+                      column={index % 7}
+                      onClose={() => setSelectedDay(null)}
+                    />
                   ) : null}
                 </div>
               );
@@ -372,6 +452,134 @@ export default function CalendarPage() {
 
         <Legend />
       </Panel>
+    </div>
+  );
+}
+
+/** "Monday, 7 December 2026" for a YYYY-MM-DD KL date. */
+function longDate(day: string): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: "UTC",
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  }).format(new Date(`${day}T12:00:00Z`));
+}
+
+/**
+ * The clicked day, grown out of its own cell over its neighbours. It opens
+ * downwards from the top three rows and upwards from the bottom three, and
+ * leftwards from the weekend columns, so it always stays inside the calendar.
+ */
+function ExpandedDay({
+  day,
+  items,
+  row,
+  column,
+  onClose,
+}: {
+  day: string;
+  items: CalendarItem[];
+  row: number;
+  column: number;
+  onClose: () => void;
+}) {
+  const appointments = items.filter(
+    (i): i is Extract<CalendarItem, { kind: "appointment" }> =>
+      i.kind === "appointment",
+  );
+  const reminders = items.filter(
+    (i): i is Extract<CalendarItem, { kind: "reminder" }> =>
+      i.kind === "reminder",
+  );
+
+  return (
+    <div
+      role="dialog"
+      aria-label={`Appointments on ${longDate(day)}`}
+      onClick={(e) => e.stopPropagation()}
+      className={`absolute z-20 flex max-h-80 w-72 cursor-default flex-col rounded-lg border border-[var(--panacea-cyan-deep)] bg-white shadow-lg ${
+        row < 3 ? "top-0" : "bottom-0"
+      } ${column < 5 ? "left-0" : "right-0"}`}
+    >
+      <div className="flex items-start justify-between gap-2 border-b border-[var(--panacea-line)] px-3 py-2">
+        <div>
+          <p className="text-sm font-semibold text-[var(--panacea-navy)]">
+            {longDate(day)}
+          </p>
+          <p className="text-xs text-[var(--panacea-ink-muted)]">
+            {appointments.length} booking{appointments.length === 1 ? "" : "s"}
+            {reminders.length > 0
+              ? ` · ${reminders.length} reminder${reminders.length === 1 ? "" : "s"}`
+              : ""}
+          </p>
+        </div>
+        <button
+          type="button"
+          aria-label="Close day"
+          onClick={onClose}
+          className="rounded p-0.5 text-[var(--panacea-ink-muted)] hover:bg-[var(--panacea-tint)] hover:text-[var(--panacea-navy)]"
+        >
+          <X size={16} />
+        </button>
+      </div>
+
+      <div className="overflow-y-auto px-1.5 py-1.5">
+        {appointments.length === 0 ? (
+          <p className="px-1.5 py-2 text-sm text-[var(--panacea-ink-muted)]">
+            No bookings on this day.
+          </p>
+        ) : (
+          <ul className="flex flex-col">
+            {appointments.map((a) => (
+              <li key={a.id}>
+                <Link
+                  href={`/dashboard/patients/${a.patientId}`}
+                  className="flex items-start gap-2 rounded px-1.5 py-1.5 hover:bg-[var(--panacea-tint)]"
+                >
+                  <span className="w-16 shrink-0 text-xs font-semibold text-[var(--panacea-navy)]">
+                    {formatKLTime(a.at)}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-medium text-[var(--panacea-navy)]">
+                      {a.name}
+                    </span>
+                    <span className="block truncate text-xs text-[var(--panacea-ink-muted)]">
+                      {[a.phone, visitTypeLabel(a.visitType)]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                    <span className="mt-0.5 block text-xs">
+                      <AppointmentStatus status={a.status} />
+                    </span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {reminders.length > 0 ? (
+          <ul className="mt-1 flex flex-col gap-1 border-t border-[var(--panacea-line)] px-1.5 pt-2">
+            {reminders.map((r) => {
+              const Icon = r.state === "sent" ? BellRing : Bell;
+              return (
+                <li
+                  key={r.id}
+                  className="flex items-center gap-2 text-xs text-[var(--panacea-ink-muted)]"
+                >
+                  <Icon size={12} className="shrink-0" />
+                  <span className="w-14 shrink-0">{formatKLTime(r.at)}</span>
+                  <span className="truncate">
+                    {reminderLabel(r)} · {r.name}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        ) : null}
+      </div>
     </div>
   );
 }
