@@ -312,8 +312,9 @@ webhook URL and verify token, subscribe to `messages`. See §2.6 and §2.2.
 name, chosen date, offered slots, the id of the appointment being cancelled. Nothing
 sensitive is ever stored there.
 
-`menu`, `hi`, `hello`, `start`, `hey` and `0` reset to the main menu from any state, so a
-confused patient is never stuck.
+`menu`, `hi`, `hello`, `start` and `hey` reset to the main menu from any state, so a
+confused patient is never stuck. `0` is not a reset: in a numbered step, a number outside
+the options gets an error and the same options again.
 
 The webhook now calls `handleMessage()` instead of echoing. Signature verification, dedupe
 and always-200 behaviour are untouched, and the `handleMessage` call is itself wrapped so a

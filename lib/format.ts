@@ -60,6 +60,18 @@ export function formatKLTime(iso: string): string {
   }).format(new Date(iso));
 }
 
+/** Minutes since midnight in KL for an instant, e.g. 07:30 KL → 450. */
+export function klMinutesOfDay(iso: string): number {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: KL_TZ,
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(new Date(iso));
+  const get = (t: string) => Number.parseInt(parts.find((p) => p.type === t)?.value ?? "0", 10);
+  return get("hour") * 60 + get("minute");
+}
+
 export function formatKLDate(iso: string): string {
   return new Intl.DateTimeFormat("en-GB", {
     timeZone: KL_TZ,

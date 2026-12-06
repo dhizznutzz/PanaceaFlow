@@ -11,6 +11,7 @@ import {
   patientName,
   upcomingFor,
 } from "@/lib/clinic";
+import { klMinutesOfDay } from "@/lib/format";
 import { joinQueue, todayTicketFor } from "@/lib/queue";
 import { answerQuestion } from "@/lib/ilmu";
 import { VISIT_TYPES, visitTypeLabel } from "@/components/appointment-status";
@@ -90,7 +91,9 @@ async function saveConversation(phone: string, state: State, context: Context): 
  */
 function isGreeting(input: string): boolean {
   const t = input.replace(/[^a-z0-9]/g, "");
-  if (t === "menu" || t === "start" || t === "0") return true;
+  // "0" is deliberately not here: in a numbered step it is an invalid choice
+  // and must get an error, not silently restart the conversation.
+  if (t === "menu" || t === "start") return true;
   return /^h+i+$/.test(t) || /^h+e+y+$/.test(t) || /^h+e+l+o+$/.test(t);
 }
 
@@ -160,6 +163,45 @@ function parseDate(input: string): string | null {
   return candidate < today ? `${year + 1}-${candidate.slice(5)}` : candidate;
 }
 
+/**
+ * Turn a slot reply into an index into `slots`, or null.
+ *
+ * A bare number ("3") is a menu choice. Anything that looks like a time
+ * ("07:30", "7.30", "7:30am", "2pm") is matched against the slot times, so
+ * "07:30" never gets read as menu item 7.
+ */
+function pickSlot(input: string, slots: string[], shown: number): number | null {
+  const s = input.replace(/\s+/g, "");
+
+  if (/^\d{1,2}$/.test(s)) {
+    const n = Number.parseInt(s, 10);
+    return n >= 1 && n <= shown ? n - 1 : null;
+  }
+
+  const m = s.match(/^(\d{1,2})(?:[:.](\d{2}))?(am|pm|a\.m\.|p\.m\.)?$/);
+  if (!m || (m[2] === undefined && !m[3])) return null;
+
+  let hour = Number.parseInt(m[1], 10);
+  const minute = m[2] ? Number.parseInt(m[2], 10) : 0;
+  if (hour > 23 || minute > 59) return null;
+
+  const suffix = m[3]?.replace(/\./g, "");
+  if (suffix) {
+    if (hour < 1 || hour > 12) return null;
+    hour = (hour % 12) + (suffix === "pm" ? 12 : 0);
+  }
+
+  const wanted = [hour * 60 + minute];
+  // "7:30" with no am/pm: try the 24-hour reading first, then the afternoon.
+  if (!suffix && hour >= 1 && hour < 12) wanted.push((hour + 12) * 60 + minute);
+
+  for (const target of wanted) {
+    const i = slots.findIndex((iso) => klMinutesOfDay(iso) === target);
+    if (i !== -1) return i;
+  }
+  return -1;
+}
+
 function slotList(msg: Messages, slots: string[]): string {
   const shown = slots.slice(0, MAX_SLOTS_SHOWN);
   const lines = shown.map((iso, i) => `${i + 1}. ${formatKLTime(iso)}`).join("\n");
@@ -226,10 +268,11 @@ export async function handleMessage(phone: string, rawText: string): Promise<str
     }
 
     case "book_visit": {
-      const choice = Number.parseInt(lower, 10);
-      const visitType = VISIT_TYPE_KEYS[choice - 1];
-      if (!Number.isInteger(choice) || !visitType) {
-        return `Please reply with a number between 1 and ${VISIT_TYPE_KEYS.length}.\n\n${visitOptions(msg)}`;
+      // Whole digits only, so "2abc" or "1.5" are rejected rather than read as 2 or 1.
+      const choice = /^\d+$/.test(lower) ? Number.parseInt(lower, 10) : Number.NaN;
+      const visitType = choice >= 1 ? VISIT_TYPE_KEYS[choice - 1] : undefined;
+      if (!visitType) {
+        return `Sorry, that is not one of the options. Please reply with a number between 1 and ${VISIT_TYPE_KEYS.length}.\n\n${visitOptions(msg)}`;
       }
       await saveConversation(phone, "book_date", { ...context, visitType });
       return dateOptions(msg);
@@ -253,13 +296,16 @@ export async function handleMessage(phone: string, rawText: string): Promise<str
 
     case "book_slot": {
       const slots = context.slots ?? [];
-      const choice = Number.parseInt(lower, 10);
       const shown = Math.min(slots.length, MAX_SLOTS_SHOWN);
-      if (!Number.isInteger(choice) || choice < 1 || choice > shown) {
-        return `Please reply with a number between 1 and ${shown}.`;
+      const index = pickSlot(lower, slots, shown);
+      if (index === -1) {
+        return `Sorry, ${text} is not free that day.\n\n${slotList(msg, slots)}`;
+      }
+      if (index === null) {
+        return `Sorry, that is not one of the options. Please reply with a number between 1 and ${shown}, or a time from the list.\n\n${slotList(msg, slots)}`;
       }
 
-      const slotStart = slots[choice - 1];
+      const slotStart = slots[index];
       const name = context.name ?? (await patientName(phone));
       if (!name) {
         await saveConversation(phone, "await_name", { ...context, intent: "book" });
@@ -370,6 +416,11 @@ export async function handleMessage(phone: string, rawText: string): Promise<str
       }
 
       await saveConversation(phone, "idle", {});
+      // A number that is not on the menu (0, 5, 12...) gets told so; any other
+      // text just gets the menu, as before.
+      if (/^\d+$/.test(lower)) {
+        return `Sorry, ${lower} is not one of the options. Please reply with a number between 1 and 4.\n\n${mainMenu(msg, settingsName)}`;
+      }
       return mainMenu(msg, settingsName);
     }
   }
