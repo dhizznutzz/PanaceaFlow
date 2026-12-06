@@ -4,7 +4,7 @@ import { formatKLDate } from "@/lib/format";
 import { FEEDBACK_MARKER, feedbackMessage } from "@/lib/feedback";
 import { MANUAL_REMINDER_MARKER, manualReminderMessage } from "@/lib/reminder-message";
 import { sendWhatsApp } from "@/lib/whatsapp";
-import { callNext, joinQueue, setQueueStatus } from "@/lib/queue";
+import { callNext, joinQueue, queueLink, setQueueStatus } from "@/lib/queue";
 import { contactSentence, isWithStaff, listHandoffs, resumeBot } from "@/lib/handoff";
 import { getMessages, render } from "@/lib/messages";
 
@@ -128,10 +128,12 @@ export async function POST(req: Request): Promise<Response> {
       }
 
       if (result.ok && phone) {
+        const link = queueLink(result.number);
         await sendWhatsApp(
           phone,
           `${name}, you have been added to the walk-in queue at Panacea Family Clinic. ` +
-            `You are number ${result.number} with ${result.ahead} ahead of you.`
+            `You are number ${result.number} with ${result.ahead} ahead of you.` +
+            (link ? `\n\nFollow the queue live: ${link}` : "")
         );
       }
       return Response.json({ ok: true, number: result.number, ahead: result.ahead });
