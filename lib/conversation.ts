@@ -12,7 +12,7 @@ import {
   upcomingFor,
 } from "@/lib/clinic";
 import { klMinutesOfDay } from "@/lib/format";
-import { joinQueue, todayTicketFor } from "@/lib/queue";
+import { joinQueue, queueLink, todayTicketFor } from "@/lib/queue";
 import { answerQuestion } from "@/lib/ilmu";
 import { VISIT_TYPES, visitTypeLabel } from "@/components/appointment-status";
 import { getMessages, render, type Messages } from "@/lib/messages";
@@ -377,7 +377,7 @@ export async function handleMessage(phone: string, rawText: string): Promise<str
         const ticket = await todayTicketFor(phone);
         if (ticket?.status === "waiting") {
           await saveConversation(phone, "idle", {});
-          return queuePositionMessage(msg, ticket.number, ticket.ahead);
+          return withQueueLink(queuePositionMessage(msg, ticket.number, ticket.ahead), ticket.number);
         }
         if (ticket?.status === "called") {
           await saveConversation(phone, "idle", {});
@@ -445,6 +445,15 @@ function queuePositionMessage(msg: Messages, number: number, ahead: number): str
   return render(msg.queue_position, { number, ahead_phrase: people });
 }
 
+/**
+ * Add the live queue page link. Appended in code rather than put in the
+ * editable templates, so an admin's rewording can never drop it.
+ */
+function withQueueLink(text: string, number: number): string {
+  const link = queueLink(number);
+  return link ? `${text}\n\nFollow the queue live: ${link}` : text;
+}
+
 async function finishQueueJoin(
   msg: Messages,
   phone: string,
@@ -454,12 +463,18 @@ async function finishQueueJoin(
   await saveConversation(phone, "idle", {});
 
   if (result.ok) {
-    return render(msg.queue_joined, {
-      position: queuePositionMessage(msg, result.number, result.ahead),
-    });
+    return withQueueLink(
+      render(msg.queue_joined, {
+        position: queuePositionMessage(msg, result.number, result.ahead),
+      }),
+      result.number
+    );
   }
   if (result.reason === "already_waiting" && result.number !== undefined) {
-    return queuePositionMessage(msg, result.number, result.ahead ?? 0);
+    return withQueueLink(
+      queuePositionMessage(msg, result.number, result.ahead ?? 0),
+      result.number
+    );
   }
   return "Something went wrong joining the queue. Please speak to our front desk.";
 }

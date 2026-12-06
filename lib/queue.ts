@@ -128,6 +128,76 @@ export async function todayTicketFor(phone: string): Promise<TodayTicket> {
   return last ? { status: "closed", number: last.number } : null;
 }
 
+export interface QueueBoard {
+  date: string;
+  /** Highest number staff have called today (called, done or skipped), or null. */
+  lastCalled: number | null;
+  /** Tickets still waiting today. */
+  waiting: number;
+  /** The ticket asked about, when a number was given and exists today. */
+  ticket: { number: number; status: string; ahead: number } | null;
+}
+
+/**
+ * Today's queue at a glance, for the public /queue page. Counts and numbers
+ * only — never names or phone numbers, since the page needs no login.
+ */
+export async function queueBoard(number: number | null): Promise<QueueBoard> {
+  const supabase = createServerClient();
+  const date = klToday();
+
+  const [called, waitingCount, own] = await Promise.all([
+    supabase
+      .from("queue_entries")
+      .select("number")
+      .eq("queue_date", date)
+      .neq("status", "waiting")
+      .order("number", { ascending: false })
+      .limit(1),
+    supabase
+      .from("queue_entries")
+      .select("id", { count: "exact", head: true })
+      .eq("queue_date", date)
+      .eq("status", "waiting"),
+    number === null
+      ? Promise.resolve({ data: null, error: null })
+      : supabase
+          .from("queue_entries")
+          .select("number, status")
+          .eq("queue_date", date)
+          .eq("number", number)
+          .maybeSingle(),
+  ]);
+  const failed = called.error ?? waitingCount.error ?? own.error;
+  if (failed) throw new Error(`[queue] board failed: ${failed.message}`);
+
+  const row = own.data as { number: number; status: string } | null;
+  return {
+    date,
+    lastCalled: (called.data?.[0] as { number: number } | undefined)?.number ?? null,
+    waiting: waitingCount.count ?? 0,
+    ticket: row
+      ? {
+          number: row.number,
+          status: row.status,
+          ahead: row.status === "waiting" ? await aheadOf(date, row.number) : 0,
+        }
+      : null,
+  };
+}
+
+/**
+ * Link to the live queue page, personalised with a ticket number.
+ * NEXT_PUBLIC_SITE_URL wins; on Vercel the production domain is used. Null if
+ * neither is known, so messages simply leave the link out.
+ */
+export function queueLink(number: number): string | null {
+  const explicit = process.env.NEXT_PUBLIC_SITE_URL?.trim().replace(/\/+$/, "");
+  const vercel = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
+  const base = explicit || (vercel ? `https://${vercel}` : null);
+  return base ? `${base}/queue?n=${number}` : null;
+}
+
 export interface CallNextResult {
   called: QueueEntry | null;
   /** Patient now two places from the front, worth a heads-up message. */
