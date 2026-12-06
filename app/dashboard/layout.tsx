@@ -36,12 +36,12 @@ export interface StaffProfile {
 
 const NAV: { href: string; label: string; icon: LucideIcon }[] = [
   { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
-  { href: "/dashboard/messages", label: "Messages", icon: MessagesSquare },
   { href: "/dashboard/queue", label: "Walk-in queue", icon: ListOrdered },
   { href: "/dashboard/appointments", label: "Appointments", icon: CalendarCheck },
   { href: "/dashboard/calendar", label: "Calendar", icon: CalendarDays },
   { href: "/dashboard/patients", label: "Past patients", icon: Users },
   { href: "/dashboard/admin", label: "Admin", icon: Settings },
+  { href: "/dashboard/messages", label: "Messages", icon: MessagesSquare },
 ];
 
 /** Sub-pages (e.g. /dashboard/patients/<id>) belong to their section's tab. */
