@@ -9,7 +9,7 @@ A WhatsApp bot for patients of Panacea Family Clinic (Kuala Lumpur) that handles
 - Supabase (Postgres, Auth, Realtime)
 - Meta WhatsApp Cloud API (Graph API v21.0)
 - ILMU API for AI
-- cron-job.org for reminders
+- cron-job.org for reminders: calls `/api/cron/reminders` every 15 minutes with `CRON_SECRET`
 
 ## Getting started
 
