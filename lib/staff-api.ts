@@ -18,6 +18,18 @@ export interface StaffActionResult {
   /** list_feedback: phone (E.164) → when feedback was last sent (ISO). */
   feedback?: Record<string, string>;
   reminders?: SentReminder[];
+  /** list_messages: the conversation, oldest first. */
+  messages?: ChatMessage[];
+  /** list_messages: when the patient last messaged (ISO), or null. */
+  last_in_at?: string | null;
+}
+
+export interface ChatMessage {
+  id: string;
+  created_at: string;
+  /** "in" from the patient, "out" from the clinic number (bot or staff). */
+  direction: string;
+  body: string;
 }
 
 export interface SentReminder {
@@ -58,6 +70,8 @@ export async function staffAction(
       handoffs: json.handoffs,
       feedback: json.feedback,
       reminders: json.reminders,
+      messages: json.messages,
+      last_in_at: json.last_in_at,
     };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : "Request failed" };

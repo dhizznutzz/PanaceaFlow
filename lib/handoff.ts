@@ -80,8 +80,8 @@ export async function handOff(
       clerk,
       `${prefix} ${name} (${phone}) — ${REASON_LABEL[reason]}.\n\n` +
         `Message: ${detail}\n\n` +
-        "Reply to them directly on WhatsApp. The bot is paused for this patient " +
-        "until staff resume it from the dashboard."
+        "Reply from the staff dashboard, so the patient hears from the clinic number. " +
+        "The bot is paused for this patient until staff return them to the bot."
     );
   } else {
     console.error("[handoff] CLERK_WHATSAPP_NUMBER not set; clerk was not notified");
@@ -101,7 +101,10 @@ export async function forwardToClerk(phone: string, body: string): Promise<void>
     return;
   }
   const name = (await patientName(phone)) ?? "A patient";
-  await sendWhatsApp(clerk, `${name} (${phone}) says:\n\n${body}`);
+  await sendWhatsApp(
+    clerk,
+    `${name} (${phone}) says:\n\n${body}\n\nReply from the staff dashboard.`
+  );
 }
 
 export interface Handoff {

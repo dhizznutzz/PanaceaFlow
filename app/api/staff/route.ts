@@ -5,7 +5,7 @@ import { FEEDBACK_MARKER, feedbackMessage } from "@/lib/feedback";
 import { MANUAL_REMINDER_MARKER, manualReminderMessage } from "@/lib/reminder-message";
 import { sendWhatsApp } from "@/lib/whatsapp";
 import { callNext, joinQueue, setQueueStatus } from "@/lib/queue";
-import { contactSentence, listHandoffs, resumeBot } from "@/lib/handoff";
+import { contactSentence, isWithStaff, listHandoffs, resumeBot } from "@/lib/handoff";
 import { getMessages, render } from "@/lib/messages";
 
 /**
@@ -50,6 +50,30 @@ interface Body {
   visited_at?: string;
   from?: string;
   to?: string;
+  body?: string;
+}
+
+interface ChatRow {
+  id: string;
+  created_at: string;
+  direction: string;
+  body: string;
+}
+
+/** WhatsApp's customer-service window for free-text replies. */
+const REPLY_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/** When the patient last messaged the clinic, or null if never. */
+async function lastInboundAt(phone: string): Promise<string | null> {
+  const supabase = createServerClient();
+  const { data } = await supabase
+    .from("message_log")
+    .select("created_at")
+    .eq("phone", phone)
+    .eq("direction", "in")
+    .order("created_at", { ascending: false })
+    .limit(1);
+  return (data?.[0] as { created_at: string } | undefined)?.created_at ?? null;
 }
 
 export async function POST(req: Request): Promise<Response> {
@@ -346,6 +370,60 @@ export async function POST(req: Request): Promise<Response> {
       if (!phone) return Response.json({ error: "phone required" }, { status: 400 });
       const ok = await resumeBot(phone);
       return Response.json({ ok }, { status: ok ? 200 : 500 });
+    }
+
+    case "list_messages": {
+      // message_log is service-role only, like conversations.
+      const phone = body.phone?.trim();
+      if (!phone) return Response.json({ error: "phone required" }, { status: 400 });
+
+      const { data, error } = await supabase
+        .from("message_log")
+        .select("id, created_at, direction, body")
+        .eq("phone", phone)
+        .order("created_at", { ascending: false })
+        .limit(50);
+      if (error) return Response.json({ error: error.message }, { status: 500 });
+
+      const messages = ((data ?? []) as ChatRow[]).reverse();
+      return Response.json({ ok: true, messages, last_in_at: await lastInboundAt(phone) });
+    }
+
+    case "send_staff_reply": {
+      const phone = body.phone?.trim();
+      const text = body.body?.trim();
+      if (!phone) return Response.json({ error: "phone required" }, { status: 400 });
+      if (!text) return Response.json({ error: "message is empty" }, { status: 400 });
+      if (text.length > 4000) {
+        return Response.json({ error: "message is too long (4000 characters max)" }, { status: 400 });
+      }
+
+      // Only patients waiting on a person, so this can't message arbitrary numbers.
+      if (!(await isWithStaff(phone))) {
+        return Response.json(
+          { error: "This patient is no longer waiting for a person" },
+          { status: 409 }
+        );
+      }
+
+      // Meta only delivers free text within 24 h of the patient's last message.
+      const lastIn = await lastInboundAt(phone);
+      if (!lastIn || Date.now() - new Date(lastIn).getTime() > REPLY_WINDOW_MS) {
+        return Response.json(
+          {
+            error:
+              "The patient's last message was over 24 hours ago, so WhatsApp will not deliver " +
+              "a reply. Call them, or wait for them to message again.",
+          },
+          { status: 409 }
+        );
+      }
+
+      const sent = await sendWhatsApp(phone, text);
+      if (!sent) {
+        return Response.json({ error: "WhatsApp did not accept the message" }, { status: 502 });
+      }
+      return Response.json({ ok: true });
     }
 
     default:
