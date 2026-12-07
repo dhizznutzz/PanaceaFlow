@@ -353,7 +353,16 @@ export default function OverviewPage() {
                           size="sm"
                           variant="destructive"
                           disabled={busyId === row.id || row.status === "cancelled"}
-                          onClick={() => void setStatus(row.id, "cancelled")}
+                          onClick={() => {
+                            const name = row.patients?.name ?? "this patient";
+                            if (
+                              !window.confirm(
+                                `Cancel ${name}'s appointment today at ${formatKLTime(row.slot_start)}? They will be notified on WhatsApp.`
+                              )
+                            )
+                              return;
+                            void setStatus(row.id, "cancelled");
+                          }}
                         >
                           Cancel
                         </Button>
