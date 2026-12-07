@@ -338,7 +338,17 @@ export default function AppointmentsPage() {
                           row.status === "cancelled" ||
                           row.status === "completed"
                         }
-                        onClick={() => void setStatus(row.id, "cancelled")}
+                        onClick={() => {
+                          const name = row.patients?.name ?? "this patient";
+                          const when = `${formatKLDate(row.slot_start)} at ${formatKLTime(row.slot_start)}`;
+                          if (
+                            !window.confirm(
+                              `Cancel ${name}'s appointment on ${when}? They will be notified on WhatsApp.`
+                            )
+                          )
+                            return;
+                          void setStatus(row.id, "cancelled");
+                        }}
                       >
                         Cancel
                       </Button>
