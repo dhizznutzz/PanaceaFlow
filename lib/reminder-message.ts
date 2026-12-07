@@ -15,7 +15,11 @@ export function manualReminderMessage(
   contact: string
 ): string {
   return (
-    `Reminder: ${name}, ${MANUAL_REMINDER_MARKER} at ${clinicName} on ${when}.\n\n` +
-    `Send *3* to view or cancel it, or *staff* to speak to a person. ${contact}`
+    `Reminder: 🔔\n\n` +
+    `Hi ${name}, ${MANUAL_REMINDER_MARKER}:\n\n` +
+    `🏥 ${clinicName}\n` +
+    `📅 ${when}\n\n` +
+    `Send *3* to view or cancel it or *staff* to speak to a person\n\n` +
+    `${contact}`
   ).trim();
 }
