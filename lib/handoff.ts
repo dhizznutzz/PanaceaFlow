@@ -1,5 +1,5 @@
 import { createServerClient } from "@/lib/supabase/server";
-import { sendWhatsApp } from "@/lib/whatsapp";
+import { sendWhatsApp, sendWhatsAppTemplate } from "@/lib/whatsapp";
 import { patientName } from "@/lib/clinic";
 import { getMessages } from "@/lib/messages";
 
@@ -73,19 +73,16 @@ export async function handOff(
   if (error) console.error("[handoff] state save failed", error.message);
 
   const name = (await patientName(phone)) ?? "A patient";
-  const clerk = clerkNumber();
-  if (clerk) {
-    const prefix = alreadyWaiting ? "Follow-up from" : "New hand-off from";
-    await sendWhatsApp(
-      clerk,
-      `${prefix} ${name} (${phone}) — ${REASON_LABEL[reason]}.\n\n` +
-        `Message: ${detail}\n\n` +
-        "Reply from the staff dashboard, so the patient hears from the clinic number. " +
-        "The bot is paused for this patient until staff return them to the bot."
-    );
-  } else {
-    console.error("[handoff] CLERK_WHATSAPP_NUMBER not set; clerk was not notified");
-  }
+  const prefix = alreadyWaiting ? "Follow-up from" : "New hand-off from";
+  await alertClerk(
+    name,
+    phone,
+    `${REASON_LABEL[reason]}. Message: ${detail}`,
+    `${prefix} ${name} (${phone}) — ${REASON_LABEL[reason]}.\n\n` +
+      `Message: ${detail}\n\n` +
+      "Reply from the staff dashboard (Messages), so the patient hears from the clinic number. " +
+      "The bot is paused for this patient until staff return them to the bot."
+  );
 
   if (alreadyWaiting) return null;
 
@@ -95,16 +92,130 @@ export async function handOff(
 
 /** Forward a message from a patient who is already waiting on staff. */
 export async function forwardToClerk(phone: string, body: string): Promise<void> {
+  const name = (await patientName(phone)) ?? "A patient";
+  await alertClerk(
+    name,
+    phone,
+    `Sent: ${body}`,
+    `${name} (${phone}) says:\n\n${body}\n\nReply from the staff dashboard (Messages).`
+  );
+}
+
+/**
+ * Tell the clerk's WhatsApp that a patient needs a person.
+ *
+ * Free text only reaches the clerk within 24 hours of the clerk last messaging
+ * the clinic number; after that WhatsApp accepts the send and silently drops
+ * it. So when CLERK_ALERT_TEMPLATE names an approved template, that is used —
+ * templates are delivered any time. Its body takes three variables:
+ * {{1}} patient name, {{2}} patient phone, {{3}} what happened.
+ * Free text is the fallback when no template is set or Meta refuses it.
+ */
+async function alertClerk(
+  name: string,
+  phone: string,
+  summary: string,
+  fullText: string
+): Promise<void> {
   const clerk = clerkNumber();
   if (!clerk) {
-    console.error("[handoff] CLERK_WHATSAPP_NUMBER not set; message not forwarded");
+    console.error("[handoff] CLERK_WHATSAPP_NUMBER not set; clerk was not alerted");
     return;
   }
-  const name = (await patientName(phone)) ?? "A patient";
-  await sendWhatsApp(
-    clerk,
-    `${name} (${phone}) says:\n\n${body}\n\nReply from the staff dashboard.`
+
+  const template = process.env.CLERK_ALERT_TEMPLATE?.trim();
+  if (template) {
+    const sent = await sendWhatsAppTemplate(
+      clerk,
+      { name: template, language: process.env.CLERK_ALERT_TEMPLATE_LANG?.trim() || "en" },
+      [name, phone, summary],
+      fullText
+    );
+    if (sent) return;
+    console.error("[handoff] clerk alert template refused; falling back to free text");
+  }
+  await sendWhatsApp(clerk, fullText);
+}
+
+/**
+ * Staff take a chat over from the bot without the patient asking: the bot goes
+ * quiet for this number and staff can reply from the dashboard. No message is
+ * sent; the patient just starts hearing from a person.
+ */
+export async function takeOver(phone: string): Promise<boolean> {
+  const supabase = createServerClient();
+  const now = new Date().toISOString();
+  const { error } = await supabase
+    .from("conversations")
+    .upsert(
+      { phone, state: "with_staff", context: { reason: "staff_takeover", since: now }, updated_at: now },
+      { onConflict: "phone" }
+    );
+  if (error) console.error("[handoff] take over failed", error.message);
+  return !error;
+}
+
+export interface Conversation {
+  phone: string;
+  name: string | null;
+  lastAt: string;
+  lastBody: string;
+  lastDirection: string;
+  waiting: boolean;
+}
+
+/**
+ * Recent WhatsApp conversations for the Messages page, newest first, with the
+ * ones waiting for a person marked. The clerk's own number is left out: its
+ * "conversation" is just the alerts sent to it.
+ */
+export async function listConversations(days = 7, max = 60): Promise<Conversation[]> {
+  const supabase = createServerClient();
+  const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+
+  const { data, error } = await supabase
+    .from("message_log")
+    .select("phone, direction, body, created_at")
+    .gte("created_at", since)
+    .order("created_at", { ascending: false })
+    .limit(3000);
+  if (error) throw new Error(`[handoff] conversations failed: ${error.message}`);
+
+  const clerk = clerkNumber();
+  const latest = new Map<string, { direction: string; body: string; created_at: string }>();
+  for (const row of (data ?? []) as {
+    phone: string;
+    direction: string;
+    body: string;
+    created_at: string;
+  }[]) {
+    if (row.phone === clerk || latest.has(row.phone)) continue;
+    latest.set(row.phone, row);
+    if (latest.size >= max) break;
+  }
+  if (latest.size === 0) return [];
+
+  const phones = [...latest.keys()];
+  const [{ data: patients }, { data: waitingRows }] = await Promise.all([
+    supabase.from("patients").select("name, phone").in("phone", phones),
+    supabase.from("conversations").select("phone").eq("state", "with_staff").in("phone", phones),
+  ]);
+  const names = new Map(
+    ((patients ?? []) as { name: string; phone: string }[]).map((p) => [p.phone, p.name])
   );
+  const waiting = new Set(((waitingRows ?? []) as { phone: string }[]).map((r) => r.phone));
+
+  return phones.map((phone) => {
+    const row = latest.get(phone)!;
+    return {
+      phone,
+      name: names.get(phone) ?? null,
+      lastAt: row.created_at,
+      lastBody: row.body,
+      lastDirection: row.direction,
+      waiting: waiting.has(phone),
+    };
+  });
 }
 
 export interface Handoff {

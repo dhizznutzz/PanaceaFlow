@@ -14,6 +14,12 @@ interface WebhookTextMessage {
   text?: { body?: string };
 }
 
+interface WebhookStatus {
+  status?: string;
+  recipient_id?: string;
+  errors?: { code?: number; title?: string; error_data?: { details?: string } }[];
+}
+
 interface WebhookValue {
   messages?: WebhookTextMessage[];
   statuses?: unknown[];
@@ -116,6 +122,19 @@ export async function POST(req: Request): Promise<Response> {
     for (const entry of payload.entry ?? []) {
       for (const change of entry.changes ?? []) {
         const value = change.value;
+
+        // Meta accepts a send and reports a failed delivery later, here. Without
+        // this, a message dropped outside the 24-hour window (code 131047)
+        // vanishes silently — which is how missed clerk alerts went unnoticed.
+        for (const s of (value?.statuses ?? []) as WebhookStatus[]) {
+          if (s.status !== "failed") continue;
+          const err = s.errors?.[0];
+          console.error(
+            `[webhook] delivery failed to …${(s.recipient_id ?? "").slice(-4)}: ` +
+              `${err?.code ?? "?"} ${err?.title ?? ""} ${err?.error_data?.details ?? ""}`.trim()
+          );
+        }
+
         if (!value?.messages) continue;
 
         for (const message of value.messages) {

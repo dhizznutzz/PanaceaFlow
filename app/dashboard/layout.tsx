@@ -11,6 +11,8 @@ import {
   ListOrdered,
   LogOut,
   LayoutDashboard,
+  BellRing,
+  MessagesSquare,
   Settings,
   Users,
   type LucideIcon,
@@ -18,6 +20,7 @@ import {
 import { createBrowserClient } from "@/lib/supabase/client";
 import { klToday, weekdayFor } from "@/lib/format";
 import { Button } from "@/components/ui/button";
+import { useHandoffAlerts } from "./handoff-alerts";
 
 /**
  * Client-side auth gate. RLS is the real enforcement: an unauthenticated or
@@ -38,6 +41,7 @@ const NAV: { href: string; label: string; icon: LucideIcon }[] = [
   { href: "/dashboard/calendar", label: "Calendar", icon: CalendarDays },
   { href: "/dashboard/patients", label: "Past patients", icon: Users },
   { href: "/dashboard/admin", label: "Admin", icon: Settings },
+  { href: "/dashboard/messages", label: "Messages", icon: MessagesSquare },
 ];
 
 /** Sub-pages (e.g. /dashboard/patients/<id>) belong to their section's tab. */
@@ -72,6 +76,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const [status, setStatus] = useState<"loading" | "ready" | "not_staff">("loading");
   const [hours, setHours] = useState<string | null>(null);
   const [todayLabel, setTodayLabel] = useState("");
+  const alerts = useHandoffAlerts(status === "ready");
 
   const load = useCallback(async () => {
     const supabase = createBrowserClient();
@@ -198,9 +203,20 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
           <nav className="flex flex-wrap items-center gap-1 md:flex-col md:items-stretch">
             <Suspense fallback={null}>
-              <NavLinks nav={nav} />
+              <NavLinks nav={nav} badges={{ "/dashboard/messages": alerts.count }} />
             </Suspense>
           </nav>
+
+          {alerts.permission === "default" ? (
+            <button
+              type="button"
+              onClick={() => void alerts.requestPermission()}
+              className="flex items-center gap-2 rounded-md border border-[var(--panacea-line)] px-3 py-1.5 text-xs font-medium text-[var(--panacea-navy)] hover:bg-[var(--panacea-tint)] md:mt-auto"
+            >
+              <BellRing size={15} aria-hidden className="text-[var(--panacea-cyan-deep)]" />
+              Turn on staff alerts
+            </button>
+          ) : null}
         </div>
       </aside>
 
@@ -243,7 +259,14 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
 /** Nav links with their active state. Reads the pathname, so it must stay behind
  *  a Suspense boundary — see the note in DashboardLayout. */
-function NavLinks({ nav }: { nav: { href: string; label: string; icon: LucideIcon }[] }) {
+function NavLinks({
+  nav,
+  badges,
+}: {
+  nav: { href: string; label: string; icon: LucideIcon }[];
+  /** Red count beside a link, e.g. patients waiting on Messages. */
+  badges: Record<string, number>;
+}) {
   const pathname = usePathname();
   return (
     <>
@@ -267,6 +290,14 @@ function NavLinks({ nav }: { nav: { href: string; label: string; icon: LucideIco
               className={active ? "shrink-0" : "shrink-0 text-[var(--panacea-cyan-deep)]"}
             />
             {item.label}
+            {badges[item.href] ? (
+              <span
+                className="ml-auto rounded-full bg-red-600 px-1.5 py-0.5 text-[11px] font-semibold leading-none text-white"
+                aria-label={`${badges[item.href]} waiting`}
+              >
+                {badges[item.href]}
+              </span>
+            ) : null}
           </Link>
         );
       })}

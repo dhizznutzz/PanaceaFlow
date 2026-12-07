@@ -8,7 +8,6 @@ import { staffAction, type Handoff } from "@/lib/staff-api";
 import { formatKL, formatKLTime, klAddDays, klToday } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Panel } from "@/components/ui/panel";
-import { HandoffChat } from "./handoff-chat";
 import { StatTile } from "@/components/charts/stat-tile";
 import { BarChart, type Bar } from "@/components/charts/bar-chart";
 import { StatusBars, type StatusDatum } from "@/components/charts/status-bars";
@@ -43,8 +42,6 @@ export default function OverviewPage() {
   const [rows, setRows] = useState<AppointmentRow[]>([]);
   const [waiting, setWaiting] = useState(0);
   const [handoffs, setHandoffs] = useState<Handoff[]>([]);
-  /** Phone whose hand-off chat is open, if any. */
-  const [openChat, setOpenChat] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -211,7 +208,7 @@ export default function OverviewPage() {
       {handoffs.length > 0 ? (
         <Panel
           title="Patients waiting for a person"
-          description="The bot is paused for these numbers. Reply here; messages go from the clinic's WhatsApp number. Return them to the bot when done."
+          description="The bot is paused for these numbers. Open the chat to reply from the clinic's WhatsApp number, then return them to the bot."
         >
           <div className="flex flex-col gap-2">
             {handoffs.map((h) => (
@@ -231,14 +228,12 @@ export default function OverviewPage() {
                     since {formatKL(h.since)}
                   </span>
                 ) : null}
-                <Button
-                  size="sm"
-                  variant="outline"
+                <Link
+                  href={`/dashboard/messages?phone=${encodeURIComponent(h.phone)}`}
                   className="ml-auto"
-                  onClick={() => setOpenChat(openChat === h.phone ? null : h.phone)}
                 >
-                  {openChat === h.phone ? "Close chat" : "Open chat"}
-                </Button>
+                  <Button size="sm">Open chat</Button>
+                </Link>
                 <Button
                   size="sm"
                   variant="outline"
@@ -247,7 +242,6 @@ export default function OverviewPage() {
                 >
                   Return to bot
                 </Button>
-                {openChat === h.phone ? <HandoffChat phone={h.phone} /> : null}
               </div>
             ))}
           </div>

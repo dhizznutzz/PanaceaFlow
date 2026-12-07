@@ -5,7 +5,14 @@ import { FEEDBACK_MARKER, feedbackMessage } from "@/lib/feedback";
 import { MANUAL_REMINDER_MARKER, manualReminderMessage } from "@/lib/reminder-message";
 import { sendWhatsApp } from "@/lib/whatsapp";
 import { callNext, joinQueue, queueLink, setQueueStatus } from "@/lib/queue";
-import { contactSentence, isWithStaff, listHandoffs, resumeBot } from "@/lib/handoff";
+import {
+  contactSentence,
+  isWithStaff,
+  listConversations,
+  listHandoffs,
+  resumeBot,
+  takeOver,
+} from "@/lib/handoff";
 import { getMessages, render } from "@/lib/messages";
 
 /**
@@ -371,6 +378,22 @@ export async function POST(req: Request): Promise<Response> {
       const phone = body.phone?.trim();
       if (!phone) return Response.json({ error: "phone required" }, { status: 400 });
       const ok = await resumeBot(phone);
+      return Response.json({ ok }, { status: ok ? 200 : 500 });
+    }
+
+    case "list_conversations": {
+      try {
+        return Response.json({ ok: true, conversations: await listConversations() });
+      } catch (err) {
+        console.error("[staff] list_conversations", err);
+        return Response.json({ error: "Could not load conversations" }, { status: 500 });
+      }
+    }
+
+    case "take_over": {
+      const phone = body.phone?.trim();
+      if (!phone) return Response.json({ error: "phone required" }, { status: 400 });
+      const ok = await takeOver(phone);
       return Response.json({ ok }, { status: ok ? 200 : 500 });
     }
 
