@@ -2,6 +2,7 @@ import { createServerClient } from "@/lib/supabase/server";
 import { sendWhatsApp, sendWhatsAppTemplate } from "@/lib/whatsapp";
 import { patientName } from "@/lib/clinic";
 import { getMessages } from "@/lib/messages";
+import { isDemoPhone } from "@/lib/demo";
 
 /**
  * Handing a conversation to a human.
@@ -117,6 +118,10 @@ async function alertClerk(
   summary: string,
   fullText: string
 ): Promise<void> {
+  // Web demo chats still show up in the dashboard inbox with its sound and
+  // badge alert, but must not ping the real clerk's phone during judging.
+  if (isDemoPhone(phone)) return;
+
   const clerk = clerkNumber();
   if (!clerk) {
     console.error("[handoff] CLERK_WHATSAPP_NUMBER not set; clerk was not alerted");

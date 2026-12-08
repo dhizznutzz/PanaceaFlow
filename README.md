@@ -16,13 +16,19 @@ Staff run the day from one live dashboard.
 ![Tailwind](https://img.shields.io/badge/Tailwind_4-06B6D4?logo=tailwindcss&logoColor=white)
 ![Vercel](https://img.shields.io/badge/Vercel-000000?logo=vercel&logoColor=white)
 
-**[🚀 Live demo: panaceaflow.vercel.app](https://panaceaflow.vercel.app/login)**
+**[🚀 Live demo: panaceaflow.vercel.app](https://panaceaflow.vercel.app/login)** · **[💬 Try the WhatsApp bot](https://panaceaflow.vercel.app/try-bot)**
 
 </div>
 
 ---
 
 ## 🧑‍⚖️ For judges: try it out
+
+### 💬 Chat with the WhatsApp bot (no WhatsApp needed)
+
+Open **https://panaceaflow.vercel.app/try-bot** and say *Hi*. This is the real bot, running in your browser as a test patient with a made-up phone number, so you don't need to be on our WhatsApp test list. Book an appointment, join the queue or ask a question, then watch it appear in the staff dashboard below. Send *staff* to hand the chat to a person, then reply to it from the dashboard's **Messages** page and the reply shows up in your chat.
+
+### 🖥️ Staff dashboard
 
 Sign in to the staff dashboard with this test account:
 
