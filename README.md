@@ -26,7 +26,7 @@ Sign in to the staff dashboard with this test account:
 
 | | |
 |---|---|
-| **URL** | `<your-deployed-url>/login` (or http://localhost:3000/login when running locally) |
+| **URL** | `https://panaceaflow.vercel.app/login` (or http://localhost:3000/login when running locally) |
 | **Email** | `test.staff@panacea.test` |
 | **Password** | `abc123` |
 
