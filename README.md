@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="public/logo.jpg" alt="Panacea Family Clinic" width="120" />
+<img src="lib/PanaceaFlow-banner.png" alt="PanaceaFlow — Panacea Family Clinic" width="100%" />
 
 # PanaceaFlow
 
