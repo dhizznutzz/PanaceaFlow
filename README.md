@@ -16,6 +16,8 @@ Staff run the day from one live dashboard.
 ![Tailwind](https://img.shields.io/badge/Tailwind_4-06B6D4?logo=tailwindcss&logoColor=white)
 ![Vercel](https://img.shields.io/badge/Vercel-000000?logo=vercel&logoColor=white)
 
+**[🚀 Live demo: panaceaflow.vercel.app](https://panaceaflow.vercel.app/login)**
+
 </div>
 
 ---
@@ -26,7 +28,7 @@ Sign in to the staff dashboard with this test account:
 
 | | |
 |---|---|
-| **URL** | `<your-deployed-url>/login` (or http://localhost:3000/login when running locally) |
+| **URL** | https://panaceaflow.vercel.app/login (or http://localhost:3000/login when running locally) |
 | **Email** | `test.staff@panacea.test` |
 | **Password** | `abc123` |
 
