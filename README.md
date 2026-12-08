@@ -1,76 +1,185 @@
-# Panacea Family Clinic — WhatsApp Bot + Clinic Web System
+<div align="center">
 
-A WhatsApp bot for patients of Panacea Family Clinic (Kuala Lumpur) that handles appointment booking, reminders, walk-in queue position and FAQ answers. A web dashboard for clinic staff to manage bookings, view and add walk-ins, call the next patient in the queue, and edit admin settings and FAQs.
+<img src="public/logo.jpg" alt="Panacea Family Clinic" width="120" />
 
-## Stack
+# PanaceaFlow
 
-- Next.js App Router + TypeScript on Vercel
-- Tailwind + shadcn/ui
-- Supabase (Postgres, Auth, Realtime)
-- Meta WhatsApp Cloud API (Graph API v21.0)
-- ILMU API for AI
-- cron-job.org for reminders: calls `/api/cron/reminders` every 15 minutes with `CRON_SECRET`
+**A WhatsApp assistant and staff dashboard for Panacea Family Clinic, Kuala Lumpur**
 
-## Getting started
+Patients book appointments, join the walk-in queue and get answers on WhatsApp.
+Staff run the day from one live dashboard.
 
-Requires Node 22+.
+![Next.js](https://img.shields.io/badge/Next.js_16-000000?logo=nextdotjs&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
+![Supabase](https://img.shields.io/badge/Supabase-3FCF8E?logo=supabase&logoColor=white)
+![WhatsApp](https://img.shields.io/badge/WhatsApp_Cloud_API-25D366?logo=whatsapp&logoColor=white)
+![Tailwind](https://img.shields.io/badge/Tailwind_4-06B6D4?logo=tailwindcss&logoColor=white)
+![Vercel](https://img.shields.io/badge/Vercel-000000?logo=vercel&logoColor=white)
+
+</div>
+
+---
+
+## 🧑‍⚖️ For judges: try it out
+
+Sign in to the staff dashboard with this test account:
+
+| | |
+|---|---|
+| **URL** | `<your-deployed-url>/login` (or http://localhost:3000/login when running locally) |
+| **Email** | `test.staff@panacea.test` |
+| **Password** | `abc123` |
+
+This is a **staff** account. You can use appointments, calendar, the walk-in queue, patients and the messages inbox. The Admin page is read-only for this role.
+
+> All patient data in the system is **mock trial data**. No real patient information is stored.
+
+### Things to try
+
+1. **Appointments.** See today's bookings and change a booking's status (confirmed, completed, no-show, cancelled).
+2. **Calendar.** Browse appointments by day and send a reminder manually.
+3. **Walk-in queue.** Add a walk-in, then press **Call next**. The live board updates instantly.
+4. **Public queue board.** Open `/queue?n=1` in another tab. This is the page walk-in patients get on WhatsApp to track their place, with no login.
+5. **Messages.** The WhatsApp inbox, where staff take over a chat from the bot and reply to the patient directly.
+6. **Patients.** Past visits, plus sending a post-visit feedback request.
+7. **Admin.** See how clinic hours, doctors, FAQs and every bot message are edited with no code change.
+
+---
+
+## ✨ What it does
+
+### For patients (on WhatsApp)
+
+```
+Welcome to Panacea Family Clinic.
+
+1. Book an appointment
+2. Join the walk-in queue
+3. My appointments
+4. Ask a question
+
+Reply with a number, or send *staff* to speak to a person.
+```
+
+| Feature | How it works |
+|---|---|
+| 📅 **Book appointments** | Pick a visit type, a day and a free time slot. Capacity is re-checked at booking time, so a slot can't be double-booked. |
+| 🎟️ **Walk-in queue** | Get a queue number and a live link showing how many people are ahead. WhatsApp alerts you when it's your turn. |
+| 🔔 **Reminders** | Automatic WhatsApp reminders 24 hours and 1 hour before each appointment. |
+| ❌ **View and cancel** | See upcoming appointments and cancel from the chat. |
+| 🤖 **AI FAQ answers** | Ask in your own words ("are you open Sunday?", "boleh dapat MC?"). Answered by the ILMU AI, using only the clinic's own FAQ list. |
+| 🙋 **Talk to a human** | Send *staff* at any time. Medical questions, complaints and anything the FAQs don't cover go straight to a person. |
+
+### For clinic staff (web dashboard)
+
+- **Live appointments and calendar**, updating in real time
+- **Walk-in queue control**: add walk-ins, call the next patient (they get a WhatsApp message automatically)
+- **WhatsApp inbox**: see every bot conversation, take over, and reply from the clinic number. A sound and badge alert fire when a patient is waiting for a human.
+- **Patients and feedback**: visit history, one-click feedback requests
+- **Admin**: opening hours, slot length, doctors, FAQs, and the wording of every bot message, all editable without a redeploy
+
+---
+
+## 🏗️ Architecture
+
+```mermaid
+flowchart LR
+    P([📱 Patient]) <-->|WhatsApp| META[Meta WhatsApp<br/>Cloud API]
+    META -->|webhook| WH["/api/whatsapp/webhook"]
+    WH --> BOT[Bot state machine<br/>booking · queue · FAQ]
+    BOT -->|reply| META
+    BOT -.->|FAQ only, optional| ILMU[🤖 ILMU AI]
+    BOT --> DB[(Supabase<br/>Postgres · Auth · Realtime)]
+
+    CRON[⏰ cron-job.org<br/>every 15 min] --> REM["/api/cron/reminders"] --> META
+    REM --> DB
+
+    S([🧑‍⚕️ Staff]) --> DASH[Next.js dashboard]
+    DASH <-->|RLS + realtime| DB
+    DASH --> STAFF["/api/staff"] --> META
+
+    P -->|live queue link| QB["/queue board"] --> DB
+```
+
+**Design principles**
+
+- 🛡️ **The AI is never on the critical path.** Booking, the queue and reminders never call the AI. FAQ answers fall back to keyword matching if ILMU is unavailable, so a dead API key only makes answers less natural.
+- 🔒 **Privacy by design.** A patient is name + phone + appointment time. No IC numbers, symptoms, diagnoses or medication are ever stored, and the bot never gives medical advice.
+- 🧱 **Row Level Security on every table.** The browser dashboard can only read data if the signed-in user is staff. Bot conversation logs are server-only.
+- ✅ **Reliable messaging.** Webhook signatures are verified (HMAC-SHA256), messages are de-duplicated, and reminders are claimed before sending, so nothing is sent twice.
+
+---
+
+## 🧰 Tech stack
+
+| Layer | Technology |
+|---|---|
+| Framework | Next.js 16 (App Router) + TypeScript |
+| UI | Tailwind CSS 4 + shadcn/ui |
+| Database, auth and realtime | Supabase (Postgres) |
+| Messaging | Meta WhatsApp Cloud API (Graph API v21.0) |
+| AI | ILMU API (`ilmu-glm-5.3-flash`), FAQ answers only |
+| Scheduling | cron-job.org → `/api/cron/reminders` |
+| Hosting | Vercel |
+
+---
+
+## 🚀 Running locally
+
+Requires **Node 22+**.
 
 ```bash
 npm install
 cp .env.example .env.local   # then fill in the values
-npm run check-env            # tells you exactly what is missing and where to get it
+npm run check-env            # shows exactly what is missing and where to get it
 npm run dev
 ```
 
 Open http://localhost:3000.
 
-## Onboarding a new developer
+### What runs with which credentials
 
-`.env.local` is gitignored and must stay that way, so a fresh clone has no
-credentials. **Do not pass secrets around in chat.** Each developer gets their own
-access to each source instead:
+| Variables set | What works |
+|---|---|
+| None | Landing page only |
+| Supabase only | Sign-in, dashboard, appointments, queue, admin. The bot can't send. |
+| Everything except `ILMU_API_KEY` | Fully working. FAQ answers use the non-AI fallback. |
+| Everything | Fully working with AI FAQ answers |
 
-**Supabase (the three variables you actually need to develop)** — ask the project
-owner to invite you to the Supabase organisation. Then read them yourself from
-**Project Settings > API** and **Project Settings > API Keys**:
+<details>
+<summary><b>Environment variables</b></summary>
 
-- `NEXT_PUBLIC_SUPABASE_URL` — Project URL
-- `NEXT_PUBLIC_SUPABASE_ANON_KEY` — the publishable key (`sb_publishable_...`)
-- `SUPABASE_SERVICE_ROLE_KEY` — create your own secret key (`sb_secret_...`)
+| Variable | Purpose |
+|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Publishable key (`sb_publishable_...`) |
+| `SUPABASE_SERVICE_ROLE_KEY` | Secret key (`sb_secret_...`), server only |
+| `WA_TOKEN`, `WA_PHONE_NUMBER_ID` | Sending WhatsApp messages |
+| `WA_VERIFY_TOKEN`, `WA_APP_SECRET` | Webhook handshake and signature check |
+| `ILMU_API_KEY` | Optional: AI FAQ answers |
+| `CLERK_WHATSAPP_NUMBER` | Optional: clerk alerts on hand-off |
+| `CRON_SECRET` | Protects the reminders endpoint |
 
-The whole team shares one Supabase project, so you will see each other's test
-bookings. That is intended — it keeps the schema from drifting.
+</details>
 
-**WhatsApp** — ask to be added to the Meta app under **App Roles > Roles** as a
-developer. You can then read the App Secret and generate your own token. Your phone
-number also has to be on the allowed-recipients list to receive anything.
+<details>
+<summary><b>Onboarding a new developer</b></summary>
 
-**The rest** — `CRON_SECRET` is any random string you pick locally.
-`CLERK_WHATSAPP_NUMBER` is just a phone number, not a secret. `ILMU_API_KEY` is
-optional; without it FAQ answers fall back to keyword matching.
+`.env.local` is gitignored, so a fresh clone has no credentials. **Do not pass secrets around in chat.** Each developer gets their own access:
 
-**If the project is on a Vercel Pro team**, `vercel link && vercel env pull .env.local`
-fetches everything in one command and is by far the easiest route. On a Hobby
-account collaborators are not supported, so use the per-source access above.
+- **Supabase.** Ask to be invited to the Supabase organisation, then read the URL and keys from **Project Settings > API** and **API Keys**. Create your own `sb_secret_...` key. The team shares one project, so you will see each other's test bookings.
+- **WhatsApp.** Ask to be added to the Meta app under **App Roles > Roles**. Your number must be on the allowed-recipients list to receive messages.
+- **The rest.** `CRON_SECRET` is any random string. `CLERK_WHATSAPP_NUMBER` is just a phone number. `ILMU_API_KEY` is optional.
+- **On a Vercel Pro team**, `vercel link && vercel env pull .env.local` fetches everything in one go.
 
-### What runs without credentials
+</details>
 
-- No variables at all: the landing page works. Nothing else does.
-- Supabase variables only: sign-in, the dashboard, appointments, queue and admin
-  all work. The WhatsApp bot cannot send.
-- Everything except `ILMU_API_KEY`: fully working; FAQ answers use the non-AI
-  fallback.
+<details>
+<summary><b>Database setup</b></summary>
 
-Run `npm run check-env` at any point to see which group you are in.
+The schema lives in `supabase/migrations/` and mock data in `supabase/seed.sql`. All are idempotent. Apply them in order in the Supabase SQL editor.
 
-## Database
-
-The schema lives in `supabase/migrations/001_init.sql` and mock trial data in
-`supabase/seed.sql`. Both are idempotent and safe to re-run. Apply them in order
-via the Supabase SQL editor on a fresh project.
-
-The first staff account has to be bootstrapped from the SQL editor, because the
-`staff` insert policy requires an existing admin:
+The first admin must be created from the SQL editor, because the `staff` insert policy requires an existing admin:
 
 ```sql
 insert into public.staff (id, name, role)
@@ -80,11 +189,34 @@ where u.email = 'you@example.com'
 on conflict (id) do update set role = 'admin', name = excluded.name;
 ```
 
-## Security notes
+</details>
 
-- `.env.local` is gitignored and must never be committed.
-- `SUPABASE_SERVICE_ROLE_KEY` is server-only and must never be used in a client component.
+---
 
-## Data notes
+## 📁 Project structure
 
-The trial uses mock patient data only. The system stores no sensitive fields: no IC number, visit reason, symptoms, diagnosis or medication. A patient record is name + phone + appointment time, nothing more.
+```
+app/
+  api/whatsapp/webhook/   WhatsApp webhook (verify, dedupe, run bot)
+  api/cron/reminders/     reminder sender (CRON_SECRET-guarded)
+  api/staff/              staff actions that send WhatsApp
+  api/queue/status/       public queue numbers (no personal data)
+  dashboard/              staff dashboard (appointments, calendar, queue, patients, messages, admin)
+  queue/                  public live queue board
+lib/
+  conversation.ts         the bot state machine
+  clinic.ts · queue.ts    booking and queue logic
+  ilmu.ts                 AI FAQ answers with non-AI fallback
+  handoff.ts              hand-off to a human
+  messages.ts             editable bot message templates
+supabase/                 migrations + seed data
+docs/IMPLEMENTATION.md    full technical guide
+```
+
+For the full technical write-up, including every integration, design decision and gotcha, see **[docs/IMPLEMENTATION.md](docs/IMPLEMENTATION.md)**.
+
+---
+
+<div align="center">
+<sub>Built for Panacea Family Clinic · Trial uses mock patient data only</sub>
+</div>
